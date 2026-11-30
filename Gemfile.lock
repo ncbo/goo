@@ -1,6 +1,6 @@
 GIT
   remote: https://github.com/alexskr/ontoportal_testkit.git
-  revision: 45ecfaf2a621b670dad373cd35c1c4b1b529fa96
+  revision: 0200d592a6f1c455344983f512b391213b9e5e27
   branch: main
   specs:
     ontoportal_testkit (0.1.0)
