@@ -8,7 +8,7 @@ Gem::Specification.new do |s|
   s.homepage = "http://github.com/ncbo/goo"
   s.add_dependency("activesupport")   # lib/goo/base/settings/settings.rb (core_ext/object/blank)
   s.add_dependency("addressable", "~> 2.8")
-  s.add_dependency("benchmark") # no longer a default gem from Ruby 4.0
+  s.add_dependency("benchmark")
   s.add_dependency("pry")
   s.add_dependency("rdf")
   s.add_dependency("rdf-vocab")
