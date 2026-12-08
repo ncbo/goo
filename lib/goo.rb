@@ -70,7 +70,24 @@ module Goo
   @@query_count_total = nil # process-wide store-bound query tally; nil = disabled (test reporting)
   @@cache_hit_total = nil   # process-wide cache-hit tally; nil = disabled (test reporting)
   @@slice_loading_size = 500
+  @@load_chunk_lines = nil # nil = the backend's default from DEFAULT_LOAD_CHUNK_LINES
   @@force_rebuild_search_schema = false
+
+  # Backend names goo has backend-specific behavior for (compared case-insensitively). Any other
+  # name works, but silently gets the generic code paths; add_sparql_backend warns about it.
+  KNOWN_SPARQL_BACKENDS = %w[4store allegrograph virtuoso graphdb].freeze
+
+  # Lines sent per request when bulk-loading a file (Goo::SPARQL::Client#append_triples_no_bnodes).
+  # Virtuoso crashed on 500k-line inserts (agroportal/goo#67). AllegroGraph has loaded in 500k-line
+  # chunks in production since chunked loading was added, with no measurable speed difference from
+  # 50k. Override per deployment with Goo.load_chunk_lines=.
+  DEFAULT_LOAD_CHUNK_LINES = {
+    "4store" => 500_000,
+    "allegrograph" => 500_000,
+    "virtuoso" => 50_000,
+    "graphdb" => 500_000
+  }.freeze
+  FALLBACK_LOAD_CHUNK_LINES = 500_000
 
 
 
@@ -153,6 +170,7 @@ module Goo
                                                              validate: false,
                                                              redis_cache: @@redis_client)
     @@sparql_backends[name][:backend_name] = opts[:backend_name]
+    warn_unknown_sparql_backend(opts[:backend_name])
     # Keep @@use_cache authoritative regardless of add_redis_backend/add_sparql_backend call
     # order (de-fork review D5): construction injects @@redis_client above, so without this a
     # host that configures redis FIRST would get caching silently ON while use_cache says off.
@@ -202,6 +220,46 @@ module Goo
   def self.slice_loading_size=(value)
     @@slice_loading_size = value
   end
+
+  # Override the bulk-load chunk size (lines per request). nil restores the backend default.
+  # The loader holds a whole chunk in memory twice (its lines, then the joined request body),
+  # so peak memory grows with this value: about 1.3 MB per 1,000 lines on top of the process
+  # baseline, measured for N-Triples. A smaller host can lower it; load time barely changes.
+  # A value that is not a positive whole number is ignored with a warning, so a config typo
+  # does not stop the process from starting.
+  def self.load_chunk_lines=(value)
+    if value.nil?
+      @@load_chunk_lines = nil
+      return
+    end
+    lines = case value
+            when Integer then value
+            # Base 10 explicitly: Integer("050000") would otherwise read octal, "0x10" hex.
+            when String then Integer(value.strip, 10, exception: false)
+            end
+    if lines.nil? || lines < 1
+      warn "(GOO) Ignoring load_chunk_lines #{value.inspect}: expected a positive whole number. " \
+           "Using the backend default."
+      @@load_chunk_lines = nil
+    else
+      @@load_chunk_lines = lines
+    end
+  end
+
+  # Lines per request for bulk loads: the configured override, else the backend's default.
+  def self.load_chunk_lines
+    @@load_chunk_lines ||
+      DEFAULT_LOAD_CHUNK_LINES.fetch(sparql_backend_name.to_s.downcase, FALLBACK_LOAD_CHUNK_LINES)
+  end
+
+  def self.warn_unknown_sparql_backend(backend_name)
+    return if KNOWN_SPARQL_BACKENDS.include?(backend_name.to_s.downcase)
+
+    warn "(GOO) Unknown SPARQL backend name #{backend_name.inspect}; expected one of " \
+         "#{KNOWN_SPARQL_BACKENDS.join(', ')} (case-insensitive). Backend checks such as " \
+         "backend_ag? return false, and generic defaults apply."
+  end
+  private_class_method :warn_unknown_sparql_backend
 
   def self.slice_loading_size
     return @@slice_loading_size

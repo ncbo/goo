@@ -50,6 +50,8 @@ module Goo
     # without a code change (de-fork review D5).
     @settings.use_cache           ||= %w[1 true yes on].include?(ENV['OP_USE_CACHE'].to_s.strip.downcase)
     @settings.slice_loading_size  ||= ENV['GOO_SLICES']&.to_i || 500
+    # Bulk-load lines per request; nil keeps the backend default (see Goo.load_chunk_lines=).
+    @settings.load_chunk_lines    ||= ENV['GOO_LOAD_CHUNK_LINES']
     puts "(GOO) >> Using RDF store (#{@settings.goo_backend_name}) #{@settings.goo_host}:#{@settings.goo_port}#{@settings.goo_path_query}"
     puts "(GOO) >> Using term search server at #{@settings.search_server_url}"
     puts "(GOO) >> Using Redis instance at #{@settings.goo_redis_host}:#{@settings.goo_redis_port}"
@@ -100,6 +102,7 @@ module Goo
         conf.add_namespace(:bioportal, RDF::Vocabulary.new(@settings.bioportal_namespace))
         conf.use_cache = @settings.use_cache
         conf.slice_loading_size = @settings.slice_loading_size
+        conf.load_chunk_lines = @settings.load_chunk_lines
       end
     rescue StandardError => e
       abort("EXITING: Goo cannot connect to triplestore and/or search server:\n  #{e}\n#{e.backtrace.join("\n")}")
