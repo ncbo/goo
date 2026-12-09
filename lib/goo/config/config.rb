@@ -51,7 +51,7 @@ module Goo
     @settings.use_cache           ||= %w[1 true yes on].include?(ENV['OP_USE_CACHE'].to_s.strip.downcase)
     @settings.slice_loading_size  ||= ENV['GOO_SLICES']&.to_i || 500
     # Bulk-load lines per request; unset or blank keeps the backend default (see Goo.load_chunk_lines).
-    @settings.load_chunk_lines    ||= ENV['GOO_LOAD_CHUNK_LINES'].to_s.strip.then { |v| v.empty? ? nil : v.to_i }
+    @settings.load_chunk_lines    ||= ENV['OP_LOAD_CHUNK_LINES'].to_s.strip.then { |v| v.empty? ? nil : v.to_i }
     puts "(GOO) >> Using RDF store (#{@settings.goo_backend_name}) #{@settings.goo_host}:#{@settings.goo_port}#{@settings.goo_path_query}"
     puts "(GOO) >> Using term search server at #{@settings.search_server_url}"
     puts "(GOO) >> Using Redis instance at #{@settings.goo_redis_host}:#{@settings.goo_redis_port}"

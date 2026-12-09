@@ -5,7 +5,7 @@ require 'tempfile'
 # and the batch sender is stubbed, so no triple store is contacted.
 class TestLoadChunkLines < Goo::TestCase
   def teardown
-    # Back to the run's configured value (GOO_LOAD_CHUNK_LINES), and :main back to the real
+    # Back to the run's configured value (OP_LOAD_CHUNK_LINES), and :main back to the real
     # backend, so later test files are unaffected.
     s = Goo.settings
     Goo.load_chunk_lines = s.load_chunk_lines
