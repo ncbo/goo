@@ -6,9 +6,9 @@ require_relative 'models'
 # migration (docs/sparql-client-defork-proposal.md, §3.4 / Phase 5).
 #
 # Two quirks are pinned here:
-#   1. INSERT vs INSERT DATA -- goo passes `use_insert_data: !Goo.backend_vo?` on save
-#      (lib/goo/base/resource.rb:297). Virtuoso needs plain `INSERT` (openlink #126);
-#      every other backend gets `INSERT DATA`.
+#   1. INSERT vs INSERT DATA -- goo passes `use_insert_data: Goo.backend.insert_data?` on save
+#      (lib/goo/base/resource.rb, Goo::Backends::Virtuoso#insert_data?). Virtuoso needs plain
+#      `INSERT` (openlink #126); every other backend gets `INSERT DATA`.
 #   2. xsd:string forcing -- 4store and Virtuoso require an explicit ^^xsd:string datatype
 #      on string literals (SPARQL::Client.serialize_patterns).
 #
