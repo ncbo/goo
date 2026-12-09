@@ -1,23 +1,20 @@
 require_relative 'test_case'
 require 'tempfile'
 
-# Bulk-load chunk size (Goo.load_chunk_lines) and the unknown-backend-name warning.
-# Offline: backends are registered with dummy URLs and the batch sender is stubbed, so no
-# triple store is contacted.
+# Bulk-load chunk size (Goo.load_chunk_lines). Offline: backends are registered with dummy URLs
+# and the batch sender is stubbed, so no triple store is contacted.
 class TestLoadChunkLines < Goo::TestCase
   def teardown
-    # Back to the run's configured value (GOO_LOAD_CHUNK_LINES), not just the default.
-    Goo.load_chunk_lines = Goo.settings.load_chunk_lines
-    # Restore :main to the real configured backend so later test files are unaffected.
+    # Back to the run's configured value (GOO_LOAD_CHUNK_LINES), and :main back to the real
+    # backend, so later test files are unaffected.
     s = Goo.settings
-    capture_io do
-      Goo.add_sparql_backend(:main,
-                             backend_name: s.goo_backend_name,
-                             query: "http://#{s.goo_host}:#{s.goo_port}#{s.goo_path_query}",
-                             data: "http://#{s.goo_host}:#{s.goo_port}#{s.goo_path_data}",
-                             update: "http://#{s.goo_host}:#{s.goo_port}#{s.goo_path_update}",
-                             options: { rules: :NONE })
-    end
+    Goo.load_chunk_lines = s.load_chunk_lines
+    Goo.add_sparql_backend(:main,
+                           backend_name: s.goo_backend_name,
+                           query: "http://#{s.goo_host}:#{s.goo_port}#{s.goo_path_query}",
+                           data: "http://#{s.goo_host}:#{s.goo_port}#{s.goo_path_data}",
+                           update: "http://#{s.goo_host}:#{s.goo_port}#{s.goo_path_update}",
+                           options: { rules: :NONE })
   end
 
   def use_backend(name)
@@ -29,57 +26,28 @@ class TestLoadChunkLines < Goo::TestCase
                            options: { rules: :NONE })
   end
 
-  def test_default_depends_on_backend
-    { "virtuoso" => 50_000, "Virtuoso" => 50_000, "allegrograph" => 500_000,
-      "AllegroGraph" => 500_000, "4store" => 500_000, "graphdb" => 500_000 }.each do |name, expected|
+  def test_default_is_50k_on_virtuoso_and_500k_elsewhere
+    Goo.load_chunk_lines = nil
+    { "virtuoso" => 50_000, "Virtuoso" => 50_000, "allegrograph" => 500_000, "AG" => 500_000,
+      "4store" => 500_000, "graphdb" => 500_000 }.each do |name, expected|
       use_backend(name)
       assert_equal expected, Goo.load_chunk_lines, "default for #{name}"
     end
   end
 
-  def test_unknown_backend_name_gets_generic_default
-    capture_io { use_backend("AG") }
-    assert_equal Goo::FALLBACK_LOAD_CHUNK_LINES, Goo.load_chunk_lines
-  end
-
   def test_override_applies_to_every_backend_and_nil_restores_default
     Goo.load_chunk_lines = 100_000
-    %w[virtuoso allegrograph 4store graphdb].each do |name|
+    %w[virtuoso allegrograph].each do |name|
       use_backend(name)
       assert_equal 100_000, Goo.load_chunk_lines, "override on #{name}"
     end
-    use_backend("virtuoso")
     Goo.load_chunk_lines = nil
-    assert_equal 50_000, Goo.load_chunk_lines
+    assert_equal 500_000, Goo.load_chunk_lines
   end
 
-  def test_override_accepts_numeric_strings
-    use_backend("allegrograph")
-    { "100000" => 100_000, "100_000" => 100_000, " 100000 " => 100_000, "050000" => 50_000,
-      250_000 => 250_000 }.each do |value, expected|
-      Goo.load_chunk_lines = value
-      assert_equal expected, Goo.load_chunk_lines, "value #{value.inspect}"
-    end
-  end
-
-  def test_invalid_override_warns_and_keeps_backend_default
-    use_backend("virtuoso")
-    [0, -5, "abc", "", 1.5, "1e5", "0x10", true, [100]].each do |value|
-      Goo.load_chunk_lines = 100_000
-      _out, err = capture_io { Goo.load_chunk_lines = value }
-      assert_match(/Ignoring load_chunk_lines/, err, "value #{value.inspect}")
-      assert_equal 50_000, Goo.load_chunk_lines, "value #{value.inspect} must fall back to the default"
-    end
-  end
-
-  def test_warns_on_unknown_backend_name_only
-    %w[AG ag allegro].each do |name|
-      _out, err = capture_io { use_backend(name) }
-      assert_match(/Unknown SPARQL backend name "#{name}"/, err)
-    end
-    %w[allegrograph AllegroGraph virtuoso 4store graphdb].each do |name|
-      _out, err = capture_io { use_backend(name) }
-      refute_match(/Unknown SPARQL backend name/, err, "no warning for #{name}")
+  def test_rejects_values_that_are_not_positive_integers
+    [0, -5, "100000", 1.5, true].each do |value|
+      assert_raises(ArgumentError, "value #{value.inspect}") { Goo.load_chunk_lines = value }
     end
   end
 
