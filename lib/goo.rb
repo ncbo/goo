@@ -70,6 +70,7 @@ module Goo
   @@query_count_total = nil # process-wide store-bound query tally; nil = disabled (test reporting)
   @@cache_hit_total = nil   # process-wide cache-hit tally; nil = disabled (test reporting)
   @@slice_loading_size = 500
+  @@load_chunk_lines = nil # nil = the backend default, see Goo.load_chunk_lines
   @@force_rebuild_search_schema = false
 
 
@@ -201,6 +202,22 @@ module Goo
 
   def self.slice_loading_size=(value)
     @@slice_loading_size = value
+  end
+
+  # Lines per request when bulk-loading a file (Goo::SPARQL::Client#append_triples_no_bnodes).
+  # Peak client memory grows with it, about 1.3 MB per 1,000 lines, so a small host can lower it;
+  # load time barely changes. nil restores the default.
+  def self.load_chunk_lines=(value)
+    unless value.nil? || (value.is_a?(Integer) && value.positive?)
+      raise ArgumentError, "load_chunk_lines must be a positive Integer or nil, got #{value.inspect}"
+    end
+    @@load_chunk_lines = value
+  end
+
+  # The override if set, else 50k on Virtuoso, which failed on 500k-line inserts
+  # (agroportal/goo#67), and 500k on the other stores.
+  def self.load_chunk_lines
+    @@load_chunk_lines || (backend_vo? ? 50_000 : 500_000)
   end
 
   def self.slice_loading_size
