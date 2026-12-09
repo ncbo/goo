@@ -51,6 +51,17 @@ class TestLoadChunkLines < Goo::TestCase
     end
   end
 
+  def test_env_value_must_be_a_positive_integer
+    assert_nil Goo.load_chunk_lines_from_env(nil)
+    assert_nil Goo.load_chunk_lines_from_env("  ")
+    assert_equal 100_000, Goo.load_chunk_lines_from_env(" 100000 ")
+    assert_equal 100_000, Goo.load_chunk_lines_from_env("100_000")
+    ["50k", "abc", "1e5", "0x10", "0", "-5", "1.5"].each do |value|
+      error = assert_raises(ArgumentError, value) { Goo.load_chunk_lines_from_env(value) }
+      assert_includes error.message, "OP_LOAD_CHUNK_LINES"
+    end
+  end
+
   # The loader sends Goo.load_chunk_lines lines per request, on both the line path
   # (N-Triples) and the Turtle-aware path.
   def test_loader_uses_configured_chunk_size

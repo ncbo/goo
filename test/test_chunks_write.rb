@@ -184,71 +184,31 @@ module TestChunkWrite
       expected_triples = 136
 
       # Use a small chunk size to force the file (159 lines) into multiple chunks.
-      # With chunk_lines=20 the file will be split ~8 times, exercising the
+      # With 20 lines per chunk the file is split ~8 times, exercising the
       # Turtle-aware chunking logic that must prepend prefixes and split only
       # at statement boundaries.
-      original_chunk_lines = Goo.backend_vo? || Goo.backend_ag? ? 50_000 : 500_000
       Goo.sparql_data_client.delete_graph(graph)
-
-      # Temporarily monkey-patch chunk_lines via append_triples_no_bnodes
-      # to use a small value that forces multiple chunks
       client = Goo.sparql_data_client
-      client.define_singleton_method(:test_chunk_lines) { 20 }
-      original_method = client.method(:append_triples_no_bnodes)
-
-      client.define_singleton_method(:append_triples_no_bnodes) do |g, file_path, mime_type_in|
-        dir = nil
-        response = nil
-        if file_path.end_with?('ttl') || file_path.end_with?('nt') || file_path.end_with?('n3')
-          bnodes_filter = file_path
-        else
-          bnodes_filter, dir = bnodes_filter_file(file_path, mime_type_in)
-        end
-
-        chunk_lines = test_chunk_lines
-
-        turtle_format = bnodes_filter.end_with?('ttl') || bnodes_filter.end_with?('n3')
-
-        if turtle_format
-          response = append_turtle_chunked(g, bnodes_filter, mime_type_in, chunk_lines)
-        else
-          file = File.foreach(bnodes_filter)
-          lines = []
-          line_count = 0
-          file.each_entry do |line|
-            lines << line
-            if lines.size == chunk_lines
-              response = append_triples_batch(g, lines, mime_type_in, line_count)
-              line_count += lines.size
-              lines.clear
-            end
-          end
-          response = append_triples_batch(g, lines, mime_type_in, line_count) unless lines.empty?
-        end
-
-        unless dir.nil?
-          File.delete(bnodes_filter)
-          begin
-            FileUtils.rm_rf(dir)
-          rescue => e
-            puts "Error deleting tmp file #{dir}"
-          end
-        end
-        response
+      original_batch = client.method(:append_triples_batch)
+      batches = 0
+      client.define_singleton_method(:append_triples_batch) do |*args|
+        batches += 1
+        original_batch.call(*args)
       end
+      Goo.load_chunk_lines = 20
 
       begin
         Goo.sparql_data_client.put_triples(graph, turtle_file_path, mime_type = "application/x-turtle")
 
+        assert_operator batches, :>, 1, "Expected the file to be sent in several chunks"
         count = "SELECT (count(?s) as ?c) WHERE { GRAPH <#{ONT_ID_TURTLE}> { ?s ?p ?o }}"
         Goo.sparql_query_client.query(count).each do |sol|
           assert_equal expected_triples, sol[:c].object,
             "Expected #{expected_triples} triples after chunked Turtle upload, got #{sol[:c].object}"
         end
       ensure
-        # Restore original method
-        client.define_singleton_method(:append_triples_no_bnodes, original_method)
-        class << client; remove_method :test_chunk_lines; end
+        Goo.load_chunk_lines = Goo.settings.load_chunk_lines
+        client.singleton_class.send(:remove_method, :append_triples_batch)
       end
     end
 
