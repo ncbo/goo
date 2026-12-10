@@ -50,6 +50,8 @@ module Goo
     # without a code change (de-fork review D5).
     @settings.use_cache           ||= %w[1 true yes on].include?(ENV['OP_USE_CACHE'].to_s.strip.downcase)
     @settings.slice_loading_size  ||= ENV['GOO_SLICES']&.to_i || 500
+    # Bulk-load lines per request; unset or blank keeps the backend default (see Goo.load_chunk_lines).
+    @settings.load_chunk_lines    ||= load_chunk_lines_from_env(ENV['OP_LOAD_CHUNK_LINES'])
     puts "(GOO) >> Using RDF store (#{@settings.goo_backend_name}) #{@settings.goo_host}:#{@settings.goo_port}#{@settings.goo_path_query}"
     puts "(GOO) >> Using term search server at #{@settings.search_server_url}"
     puts "(GOO) >> Using Redis instance at #{@settings.goo_redis_host}:#{@settings.goo_redis_port}"
@@ -65,7 +67,21 @@ module Goo
     connect_goo
   end
 
+  # OP_LOAD_CHUNK_LINES as a positive Integer; nil when unset or blank. Anything else raises,
+  # naming the variable, rather than being read as a smaller number ("50k" as 50).
+  def load_chunk_lines_from_env(value)
+    value = value.to_s.strip
+    return nil if value.empty?
+
+    lines = Integer(value, 10, exception: false)
+    return lines if lines&.positive?
+
+    raise ArgumentError, "OP_LOAD_CHUNK_LINES must be a positive integer, got #{value.inspect}"
+  end
+
   def connect_goo
+    # Outside the rescue below, so a bad value reports itself rather than a connection failure.
+    Goo.load_chunk_lines = @settings.load_chunk_lines
     begin
       Goo.configure do |conf|
         conf.queries_debug(@settings.queries_debug)

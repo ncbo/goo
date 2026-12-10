@@ -216,11 +216,7 @@ module Goo
           bnodes_filter, dir = bnodes_filter_file(file_path, mime_type_in)
         end
 
-        if Goo.backend_vo? || Goo.backend_ag?
-          chunk_lines = 50_000 # number of line
-        else
-          chunk_lines = 500_000 # number of line
-        end
+        chunk_lines = Goo.load_chunk_lines
 
         turtle_format = bnodes_filter.end_with?('ttl') || bnodes_filter.end_with?('n3')
 
