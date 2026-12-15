@@ -1,0 +1,13 @@
+# Keep GitHub Actions in .github/workflows up to date.
+# Updates target development, where goo PRs normally land.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: development
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
