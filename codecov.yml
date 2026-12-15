@@ -1,3 +1,6 @@
+# Codecov settings for goo.
+# after_n_builds must equal the number of backends in .ontoportal-testkit.yml;
+# each backend's CI job uploads one coverage report.
 codecov:
   branch: main
   notify:
