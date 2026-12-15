@@ -46,6 +46,9 @@ module QueryDiff
       Dir.mkdir(OUT_DIR) unless Dir.exist?(OUT_DIR)
       @io = File.open(File.join(OUT_DIR, "#{@pid}.jsonl"), 'a')
       @io.sync = true
+      # The goo actually loaded, so the report can show which checkout each run used.
+      goo = $LOADED_FEATURES.find { |f| f.end_with?('/lib/goo.rb') }
+      @io.puts(JSON.generate(kind: 'meta', goo: goo && File.dirname(goo, 2)))
     end
 
     # Bulk-load bodies are kept as text so compare.rb can mask random values in them;

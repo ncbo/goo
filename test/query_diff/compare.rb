@@ -1,7 +1,13 @@
 #!/usr/bin/env ruby
 # Compares two capture runs (see capture.rb) test by test and reports every difference.
 #
-#   ruby test/query_diff/compare.rb RUN_A_DIR RUN_B_DIR [REPORT_DIR]
+#   ruby test/query_diff/compare.rb [--force] RUN_A_DIR RUN_B_DIR [REPORT_DIR]
+#
+# A capture is only trusted if its suite passed: run_suite.sh records the exit status in
+# run_info.txt, and a failed or aborted suite leaves out the requests of the tests it never
+# ran. Such runs, and runs whose test.log shows a request the hook could not record, are
+# refused. --force compares them anyway (or captures made without run_suite.sh) and says so
+# in the summary.
 #
 # Run-specific values (store host and port, UUIDs, timestamps, temp paths) are masked first.
 # Run the same goo version twice and compare those runs to see what noise is left.
@@ -16,7 +22,7 @@ require 'tmpdir'
 require 'digest'
 
 MASKS = [
-  [%r{https?://(localhost|127\.0\.0\.1|\[::1\]):\d+}, '<STORE>'],
+  [%r{https?://(localhost|127\.0\.0\.1|\[::1\]|[\w-]+-ut):\d+}, '<STORE>'], # host or testkit service
   [/\b\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\b/, '<UUID>'],
   [/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?/, '<DATETIME>'],
   [%r{/(private/)?(var/folders|tmp)/[^\s"'<>]+}, '<TMPPATH>'],
@@ -49,11 +55,19 @@ def render(rec)
   end
 end
 
+def goo_paths(dir)
+  Dir[File.join(dir, '*.jsonl')].flat_map do |file|
+    File.foreach(file).map { |line| JSON.parse(line) }.select { |r| r['kind'] == 'meta' }.map { |r| r['goo'] }
+  end.compact.uniq
+end
+
 def load_run(dir)
   by_test = Hash.new { |h, k| h[k] = [] }
   Dir[File.join(dir, '*.jsonl')].sort.each do |file|
     File.foreach(file) do |line|
       rec = JSON.parse(line)
+      next if rec['kind'] == 'meta'
+
       by_test[rec['test']] << [File.basename(file), rec['seq'], render(rec)]
     end
   end
@@ -71,8 +85,34 @@ def unified_diff(a, b)
   end
 end
 
+# Reasons a capture can't be trusted; empty when the run is usable.
+def run_problems(dir)
+  problems = []
+  info = File.join(dir, 'run_info.txt')
+  status = File.exist?(info) && File.read(info)[/^test_exit=(\d+)/, 1]
+  if !status
+    problems << 'no test_exit in run_info.txt (not from run_suite.sh, or the run did not finish)'
+  elsif status != '0'
+    problems << "the suite failed (test_exit=#{status})"
+  end
+  log = File.join(dir, 'test.log')
+  if File.exist?(log) && File.foreach(log).any? { |l| l.include?('[query_diff] could not record') }
+    problems << 'test.log has requests the hook could not record'
+  end
+  problems << 'no capture files' if Dir[File.join(dir, '*.jsonl')].empty?
+  problems
+end
+
+force = !ARGV.delete('--force').nil?
 dir_a, dir_b, report_dir = ARGV
-abort 'usage: compare.rb RUN_A_DIR RUN_B_DIR [REPORT_DIR]' unless dir_a && dir_b
+abort 'usage: compare.rb [--force] RUN_A_DIR RUN_B_DIR [REPORT_DIR]' unless dir_a && dir_b
+
+problems = { dir_a => run_problems(dir_a), dir_b => run_problems(dir_b) }.reject { |_, p| p.empty? }
+unless problems.empty?
+  text = problems.map { |dir, p| "#{dir}: #{p.join('; ')}" }
+  abort "Refusing to compare untrusted runs (use --force to compare anyway):\n  #{text.join("\n  ")}" unless force
+  warn "Comparing untrusted runs (--force):\n  #{text.join("\n  ")}"
+end
 report_dir ||= File.join(Dir.pwd, 'query_diff_report')
 FileUtils.mkdir_p(File.join(report_dir, 'diffs'))
 
@@ -101,6 +141,20 @@ end
 count = ->(run, tests) { tests.sum { |t| run[t]&.size.to_i } }
 lines = []
 lines << "# Query diff: #{dir_a} vs #{dir_b}"
+lines << ''
+unless problems.empty?
+  lines << '**Forced comparison of untrusted runs:**'
+  problems.each { |dir, p| lines << "- #{dir}: #{p.join('; ')}" }
+  lines << ''
+end
+# Which code each run used: the checkout and commit from run_info.txt, and the goo it loaded.
+[['run_a', dir_a], ['run_b', dir_b]].each do |label, dir|
+  info = File.join(dir, 'run_info.txt')
+  info = File.exist?(info) ? File.read(info) : ''
+  goo = goo_paths(dir).join(', ')
+  lines << "- #{label}: #{info[/^repo=(.*)/, 1] || dir} at #{info[/^commit=(.*)/, 1] || 'unknown commit'}; " \
+           "goo #{info[/^goo=(.*)/, 1] || 'unknown'} (loaded from #{goo.empty? ? 'unknown' : goo})"
+end
 lines << ''
 lines << "Requests captured: run_a #{run_a.values.sum(&:size)}, run_b #{run_b.values.sum(&:size)}, " \
          "across #{(run_a.keys | run_b.keys).size} tests."
