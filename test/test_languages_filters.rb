@@ -17,6 +17,13 @@ class ExamplePlace < Goo::Base::Resource
   attribute :label, namespace: :rdf, enforce: [ :list ]
 end
 
+class ExampleConcept < Goo::Base::Resource
+  model :concept, namespace: :bioportal, name_with: lambda { |k| k.id },
+        collection: :db
+  attribute :db, enforce: [ :database ]
+  attribute :prefLabel, namespace: :skos
+end
+
 class TestLanguageFilter < Goo::TestCase
   def before_all
     RequestStore.store[:requested_lang] = Goo.main_languages.first
@@ -87,5 +94,15 @@ class TestLanguageFilter < Goo::TestCase
     person = ExamplePerson.find(@@person_id).in(@@db).include(:label).first
     # will return only not tagged values if existent
     assert_equal ["Juan Pérez"], person.label
+  end
+
+  def test_single_value_with_non_literal
+    # resource3 has a pt literal and an IRI prefLabel: the IRI is skipped
+    RequestStore.store[:requested_lang] = :all
+    concept_id = RDF::URI.new("http://data.bioontology.org/resource3")
+    concept = ExampleConcept.find(concept_id).in(@@db).include(:prefLabel).first
+
+    assert_equal "Rio", concept.prefLabel
+    assert_equal({ pt: "Rio" }, concept.prefLabel(include_languages: true))
   end
 end
