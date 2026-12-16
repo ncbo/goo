@@ -15,6 +15,7 @@ require 'uuid'
 require 'request_store'
 
 require_relative "goo/config/config"
+require_relative "goo/backends"
 require_relative "goo/sparql/sparql"
 require_relative "goo/search/search"
 require_relative "goo/base/base"
@@ -82,20 +83,27 @@ module Goo
 
 
 
-  def backend_4s?
-    sparql_backend_name.downcase.eql?("4store")
+  # The Goo::Backends object for a registered SPARQL backend; ask it what the store needs.
+  def self.backend(name = :main)
+    @@sparql_backends[name][:backend]
   end
 
-  def backend_ag?
-    sparql_backend_name.downcase.eql?("allegrograph")
+  # Which store :main is. Prefer asking Goo.backend what the store needs; these remain so
+  # callers can move over gradually.
+  def self.backend_4s?
+    backend.is_a?(Goo::Backends::FourStore)
   end
 
-  def backend_gb?
-    sparql_backend_name.downcase.eql?("graphdb")
+  def self.backend_ag?
+    backend.is_a?(Goo::Backends::AllegroGraph)
   end
 
-  def backend_vo?
-    sparql_backend_name.downcase.eql?("virtuoso")
+  def self.backend_gb?
+    backend.is_a?(Goo::Backends::GraphDB)
+  end
+
+  def self.backend_vo?
+    backend.is_a?(Goo::Backends::Virtuoso)
   end
 
 
@@ -133,6 +141,7 @@ module Goo
 
   def self.add_sparql_backend(name, *opts)
     opts = opts[0]
+    backend = Goo::Backends.for(opts[:backend_name]) # raises on an unknown name, before any change
     @@sparql_backends = @@sparql_backends.dup
     @@sparql_backends[name] = opts
     @@sparql_backends[name][:query] = Goo::SPARQL::Client.new(opts[:query],
@@ -154,6 +163,7 @@ module Goo
                                                              validate: false,
                                                              redis_cache: @@redis_client)
     @@sparql_backends[name][:backend_name] = opts[:backend_name]
+    @@sparql_backends[name][:backend] = backend
     # Keep @@use_cache authoritative regardless of add_redis_backend/add_sparql_backend call
     # order (de-fork review D5): construction injects @@redis_client above, so without this a
     # host that configures redis FIRST would get caching silently ON while use_cache says off.
@@ -214,10 +224,9 @@ module Goo
     @@load_chunk_lines = value
   end
 
-  # The override if set, else 50k on Virtuoso, which failed on 500k-line inserts
-  # (agroportal/goo#67), and 500k on the other stores.
+  # The override if set, else the backend's default (Goo::Backends::Base#load_chunk_lines).
   def self.load_chunk_lines
-    @@load_chunk_lines || (backend_vo? ? 50_000 : 500_000)
+    @@load_chunk_lines || backend.load_chunk_lines
   end
 
   def self.slice_loading_size

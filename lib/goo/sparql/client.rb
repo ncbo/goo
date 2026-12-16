@@ -181,7 +181,7 @@ module Goo
       end
 
       def delete_data_graph(graph)
-        Goo.sparql_update_client.update(DropGraph.new(graph, silent: Goo.backend_vo?))
+        Goo.sparql_update_client.update(DropGraph.new(graph, silent: Goo.backend.drop_graph_silent?))
       end
 
       def append_triples_batch(graph, triples, mime_type_in, current_line = 0)
@@ -363,24 +363,8 @@ module Goo
           graph = "http://data.bogus.graph/uri"
         end
 
-        params = { method: method, url: "#{url.to_s}", headers: { "content-type" => mime_type, "mime-type" => mime_type }, timeout: nil }
-
-        if Goo.backend_4s?
-          params[:payload] = {
-            graph: graph.to_s,
-            data: data_file,
-            'mime-type' => mime_type
-          }
-          # for some reason \\\\ breaks parsing
-          params[:payload][:data] = params[:payload][:data].split("\n").map { |x| x.sub("\\\\", "") }.join("\n")
-        elsif Goo.backend_vo?
-          params[:url] = "#{url.parent}/sparql-graph-crud?graph=#{CGI.escape(graph.to_s)}"
-          params[:payload] = data_file
-        else
-          params[:url] << "?context=#{CGI.escape("<#{graph.to_s}>")}"
-          params[:payload] = data_file
-        end
-        params
+        { method: method, headers: { "content-type" => mime_type, "mime-type" => mime_type }, timeout: nil }
+          .merge(Goo.backend.bulk_load_request(url, graph, data_file, mime_type))
       end
 
       def execute_append_request(graph, data_file, mime_type_in)

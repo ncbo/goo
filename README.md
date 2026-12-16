@@ -355,7 +355,7 @@ This capability is important when dealing with scenarios of data integration of 
 Configuration is set by passing code block to `Goo.configure`. The `conf` object responds to calls to:
 
   * add_namespace: With this call we set the relation between Ruby symbols used in the DSL and RDF Vocabularies.
-  * add_sparql_backend: This call is to provide the endpoints of the SPARQL server. There are three endpoints `query`, `update` and `data`.
+  * add_sparql_backend: This call is to provide the endpoints of the SPARQL server. There are three endpoints `query`, `update` and `data`. `backend_name` is required and names the store: `allegrograph` (or `ag`), `virtuoso`, `4store` or `graphdb`, in any case. A missing or unknown name raises `ArgumentError`.
   * add_redis_backend: The Redis host can be optionally added using this call. This is only required if indexes are used.
   
 
@@ -366,7 +366,8 @@ Goo.configure do |conf|
     conf.add_namespace(:owl, RDF::Vocabulary.new("http://www.w3.org/2002/07/owl#"))
     conf.add_namespace(:rdfs, RDF::Vocabulary.new("http://www.w3.org/2000/01/rdf-schema#"))
     conf.add_namespace(:goo, RDF::Vocabulary.new("http://goo.org/default/"),default=true)
-    conf.add_sparql_backend(:main, query: "http://localhost:9000/sparql/",
+    conf.add_sparql_backend(:main, backend_name: "4store",
+                            query: "http://localhost:9000/sparql/",
                             data: "http://localhost:9000/data/",
                             update: "http://localhost:9000/update/",
                             options: { rules: :NONE })

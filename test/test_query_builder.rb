@@ -70,10 +70,11 @@ class TestQueryBuilder < Goo::TestCase
   private
 
   def with_4store(enabled)
-    original = Goo.method(:backend_4s?)
-    Goo.define_singleton_method(:backend_4s?) { enabled }
+    original = Goo.method(:backend)
+    backend = enabled ? Goo::Backends::FourStore.new : Goo::Backends::Base.new
+    Goo.define_singleton_method(:backend) { |_name = :main| backend }
     yield
   ensure
-    Goo.define_singleton_method(:backend_4s?, original)
+    Goo.define_singleton_method(:backend, original)
   end
 end

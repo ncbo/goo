@@ -31,14 +31,7 @@ module Goo
         @lang_filter = Goo::SPARQL::Solution::LanguageFilter.new(requested_lang: @options[:requested_lang], unmapped: @unmapped,
            list_attributes: list_attributes)
         
-        if @options[:page]
-          # for using prefixes before queries
-          # mdorf, 7/27/2023, AllegroGraph supplied a patch (rfe17161-7.3.1.fasl.patch)
-          # that enables implicit internal ordering. The patch requires the prefix below
-          select.prefix('franzOption_imposeImplicitBasicOrdering: <franz:yes>')
-          # mdorf, 1/24/2024, AllegroGraph 8 introduced a new feature that allows caching OFFSET/LIMIT queries
-          select.prefix('franzOption_allowCachingResults: <franz:yes>')
-        end
+        Goo.backend.paging_prefixes.each { |prefix| select.prefix(prefix) } if @options[:page]
 
         select.options[:bypass_cache] = @options[:bypass_cache] if @options.has_key?(:bypass_cache)
 
@@ -119,7 +112,7 @@ module Goo
       private
 
       def find_predicate(predicate, unmapped: false, inverse: false)
-        if Goo.backend_4s? || Goo.backend_gb?
+        if Goo.backend.union_binds_attribute_name?
           return [] if predicate.nil? || unmapped && @properties_to_include[predicate].nil?
           predicate = predicate.to_s.to_sym
         else
@@ -436,7 +429,7 @@ module Goo
       def add_unmapped_to_model(sol)
         predicates = find_predicate(sol[:attributeProperty])
         predicates.each do |predicate|
-          if Goo.backend_4s? || Goo.backend_gb?
+          if Goo.backend.union_binds_attribute_name?
             predicate = @properties_to_include[predicate][:uri]
           else
             predicate = sol[:attributeProperty]

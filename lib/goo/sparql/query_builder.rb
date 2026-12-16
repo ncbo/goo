@@ -87,7 +87,7 @@ module Goo
 
       def union_bind_in_where(properties)
         binding_as = []
-        if Goo.backend_4s? || Goo.backend_gb?
+        if Goo.backend.union_binds_attribute_name?
           properties.each do |property_attr, property|
             predicates = [property[:uri]] + (property[:equivalents] || [])
             options = {
@@ -178,7 +178,7 @@ module Goo
         variables << :inverseAttributeObject if inverse_predicate?
         select_vars = variables.dup
         reject_aggregations_from_vars(select_vars, aggregate_patterns) if aggregate_patterns
-        select_vars = (select_vars + filter_variables).uniq  if @page && Goo.backend_4s? # Fix for 4store pagination with a filter
+        select_vars = (select_vars + filter_variables).uniq  if @page && Goo.backend.select_filter_vars_on_page?
         @query = @query.select(*select_vars).distinct(true)
         self
       end
@@ -186,16 +186,16 @@ module Goo
       def ids_filter(ids)
         return self if ids.empty?
 
-        if Goo.backend_4s?
-          filter = ids.map do |id|
-            "?id = #{id.to_ntriples.to_s.gsub(' ', '%20').gsub("\\u0020", '%20')}"
-          end
-          @query.filter filter.join(' || ')
-        else
+        if Goo.backend.ids_as_values?
           values = ids.map do |id|
             id.is_a?(RDF::URI) ? RDF::URI(id.to_s.gsub(' ', '%20')) : id
           end
           @query.values(:id, *values)
+        else
+          filter = ids.map do |id|
+            "?id = #{id.to_ntriples.to_s.gsub(' ', '%20').gsub("\\u0020", '%20')}"
+          end
+          @query.filter filter.join(' || ')
         end
         self
       end
