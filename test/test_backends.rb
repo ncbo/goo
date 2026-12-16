@@ -74,6 +74,7 @@ class TestBackends < Goo::TestCase
     assert ag.ids_as_values?
     refute ag.select_filter_vars_on_page?
     refute ag.union_binds_attribute_name?
+    assert_empty ag.request_headers
     assert_equal ['franzOption_imposeImplicitBasicOrdering: <franz:yes>',
                   'franzOption_allowCachingResults: <franz:yes>'], ag.paging_prefixes
     assert_equal({ url: "http://localhost:9000/data/?context=%3Chttp%3A%2F%2Fexample.org%2Fg%3E",
@@ -89,6 +90,7 @@ class TestBackends < Goo::TestCase
     refute vo.select_filter_vars_on_page?
     refute vo.union_binds_attribute_name?
     assert_empty vo.paging_prefixes
+    assert_equal({ "Accept-Encoding" => "identity" }, vo.request_headers)
     assert_equal({ url: "http://localhost:9000//sparql-graph-crud?graph=http%3A%2F%2Fexample.org%2Fg",
                    payload: "data" }, vo.bulk_load_request(ENDPOINT, GRAPH, "data", "text/turtle"))
   end
@@ -102,6 +104,7 @@ class TestBackends < Goo::TestCase
     assert fs.select_filter_vars_on_page?
     assert fs.union_binds_attribute_name?
     assert_empty fs.paging_prefixes
+    assert_empty fs.request_headers
     data = "<http://example.org/s> <http://example.org/p> \"a\\\\b\" .\n<http://example.org/s> <http://example.org/q> \"c\" ."
     assert_equal({ url: "http://localhost:9000/data/",
                    payload: { graph: "http://example.org/g",
@@ -120,6 +123,7 @@ class TestBackends < Goo::TestCase
     refute gb.select_filter_vars_on_page?
     assert gb.union_binds_attribute_name?
     assert_empty gb.paging_prefixes
+    assert_empty gb.request_headers
     assert_equal Goo::Backends::Base.new.bulk_load_request(ENDPOINT, GRAPH, "data", "text/turtle"),
                  gb.bulk_load_request(ENDPOINT, GRAPH, "data", "text/turtle")
   end
@@ -140,5 +144,17 @@ class TestBackends < Goo::TestCase
     params = Goo.sparql_data_client.params_for_backend(GRAPH, "data", "text/x-nquads")
     assert_equal "http://localhost:9000/data/?context=%3Chttp%3A%2F%2Fdata.bogus.graph%2Furi%3E", params[:url]
     assert_equal "text/x-nquads", params[:headers]["content-type"]
+  end
+
+  # Each SPARQL client sends the backend's request headers along with goo's own.
+  def test_sparql_clients_send_the_backend_request_headers
+    base = { "Content-Type" => "application/x-www-form-urlencoded", "Accept" => "application/sparql-results+json" }
+    { "virtuoso" => base.merge("Accept-Encoding" => "identity"), "AG" => base, "4store" => base,
+      "graphdb" => base }.each do |name, expected|
+      use_backend(name)
+      clients = [Goo.sparql_query_client, Goo.sparql_update_client, Goo.sparql_data_client]
+      clients.each { |client| assert_equal expected, client.headers, name }
+      assert_equal 3, clients.map { |client| client.headers.object_id }.uniq.size, "#{name}: a hash per client"
+    end
   end
 end
