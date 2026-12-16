@@ -49,6 +49,12 @@ module Goo
       def bulk_load_request(endpoint, graph, data, mime_type)
         { url: "#{endpoint}?context=#{CGI.escape("<#{graph}>")}", payload: data }
       end
+
+      # HTTP headers the SPARQL clients add to every query and update. Bulk loads (RestClient)
+      # don't send them.
+      def request_headers
+        {}
+      end
     end
 
     class AllegroGraph < Base
@@ -76,6 +82,14 @@ module Goo
 
       def bulk_load_request(endpoint, graph, data, mime_type)
         { url: "#{endpoint.parent}/sparql-graph-crud?graph=#{CGI.escape(graph.to_s)}", payload: data }
+      end
+
+      # Virtuoso closes the connection after every /sparql response it compresses, so with
+      # Net::HTTP's default Accept-Encoding (gzip) each query opens a new TCP connection.
+      # Asking for uncompressed responses keeps the connection alive, and it is also faster:
+      # compressing costs the store more CPU than the smaller response saves.
+      def request_headers
+        { "Accept-Encoding" => "identity" }
       end
     end
 

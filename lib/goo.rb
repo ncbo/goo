@@ -146,19 +146,19 @@ module Goo
     @@sparql_backends[name] = opts
     @@sparql_backends[name][:query] = Goo::SPARQL::Client.new(opts[:query],
                                                               protocol: "1.1",
-                                                              headers: { "Content-Type" => "application/x-www-form-urlencoded", "Accept" => "application/sparql-results+json"},
+                                                              headers: sparql_headers(backend),
                                                               read_timeout: sparql_read_timeout,
                                                               validate: false,
                                                               redis_cache: @@redis_client)
     @@sparql_backends[name][:update] = Goo::SPARQL::Client.new(opts[:update],
                                                                protocol: "1.1",
-                                                               headers: { "Content-Type" => "application/x-www-form-urlencoded", "Accept" => "application/sparql-results+json"},
+                                                               headers: sparql_headers(backend),
                                                                read_timeout: sparql_read_timeout,
                                                                validate: false,
                                                                redis_cache: @@redis_client)
     @@sparql_backends[name][:data] = Goo::SPARQL::Client.new(opts[:data],
                                                              protocol: "1.1",
-                                                             headers: { "Content-Type" => "application/x-www-form-urlencoded", "Accept" => "application/sparql-results+json"},
+                                                             headers: sparql_headers(backend),
                                                              read_timeout: sparql_read_timeout,
                                                              validate: false,
                                                              redis_cache: @@redis_client)
@@ -174,6 +174,14 @@ module Goo
     set_query_logging
     @@sparql_backends.freeze
   end
+
+  # Headers for a SPARQL client: form-encoded requests, JSON results, plus what the backend adds.
+  # A new hash per client, since each client keeps the one it is given.
+  def self.sparql_headers(backend)
+    { "Content-Type" => "application/x-www-form-urlencoded", "Accept" => "application/sparql-results+json" }
+      .merge(backend.request_headers)
+  end
+  private_class_method :sparql_headers
 
   def self.main_lang
     @@main_lang
