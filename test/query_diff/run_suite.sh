@@ -34,12 +34,16 @@ mkdir -p "$out" && out=$(cd "$out" && pwd)
 cd "$repo" || exit 2
 testkit=$(bundle exec ruby -e 'print Gem.loaded_specs["ontoportal_testkit"]&.full_gem_path' 2>/dev/null)
 [ -n "$testkit" ] || die "$repo does not use ontoportal_testkit (run bundle install there first)"
-read -r app deps < <(ruby -ryaml -e '
+# component_name is the repo's own name (a checkout folder can be called anything), so
+# `docker ps` shows which suite each project belongs to.
+read -r component app deps < <(ruby -ryaml -e '
   c = YAML.load_file(".ontoportal-testkit.yml") || {}
   d = c["dependency_services"].is_a?(Array) ? c["dependency_services"] : []
-  puts [c["app_service"] || "test-container", *d].join(" ")')
+  name = c["component_name"].to_s.strip
+  name = File.basename(Dir.pwd) if name.empty?
+  puts [name, c["app_service"] || "test-container", *d].join(" ")')
 
-project="qdiff-$(basename "$repo" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-')-$key-$$"
+project="qdiff-$(echo "$component" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-')-$key-$$"
 compose_dir=$testkit/docker/compose
 files=(-f "$compose_dir/base.yml" -f "$compose_dir/backends/$key.yml")
 profiles=(--profile "$key")
