@@ -49,6 +49,15 @@ bundle exec rake test:docker:shell[ag]
 Set `OP_KEEP_CONTAINERS=1` to keep services up after tests or shell exit.
 Set `OP_TEST_DOCKER_BACKEND=ag` (or `fs`, `vo`, `gd`) to change the default backend for `test:docker:shell`, `test:docker:up`, and `test:docker:down`.
 
+### Checking that a change doesn't alter store requests
+
+goo has two checks for this:
+
+- `test/test_sparql_query_characterization.rb` and `test/test_sparql_write_characterization.rb` compare selected query and write shapes with fixed expected strings. They run with every `rake test`.
+- `test/query_diff/` covers everything a test suite sends. It runs a suite, goo's own or a downstream one such as ontologies_linked_data, on two goo versions, records every query, update and bulk load, and compares the two recordings test by test. Identical requests mean the store does the same work.
+
+Run the query diff by hand for changes to how goo builds, sends or loads queries, and put its summary in the pull request. See [test/query_diff/README.md](test/query_diff/README.md).
+
 
 ## Schema Definitions (DSL)
 
