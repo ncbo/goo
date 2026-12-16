@@ -10,3 +10,10 @@
 <http://data.bioontology.org/resource3> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://data.bioontology.org/Concept> .
 <http://data.bioontology.org/resource3> <http://www.w3.org/2004/02/skos/core#prefLabel> "Rio"@pt .
 <http://data.bioontology.org/resource3> <http://www.w3.org/2004/02/skos/core#prefLabel> <http://data.bioontology.org/resource4> .
+<http://data.bioontology.org/resource5> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://data.bioontology.org/Concept> .
+<http://data.bioontology.org/resource5> <http://www.w3.org/2004/02/skos/core#prefLabel> "Lisbon"@en .
+<http://data.bioontology.org/resource5> <http://www.w3.org/2004/02/skos/core#prefLabel> "Lisboa"@pt .
+<http://data.bioontology.org/resource5> <http://www.w3.org/2004/02/skos/core#prefLabel> "Lisbon city" .
+<http://data.bioontology.org/resource6> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://data.bioontology.org/Concept> .
+<http://data.bioontology.org/resource6> <http://www.w3.org/2004/02/skos/core#prefLabel> "Porto" .
+<http://data.bioontology.org/resource6> <http://www.w3.org/2004/02/skos/core#prefLabel> <http://data.bioontology.org/resource7> .
