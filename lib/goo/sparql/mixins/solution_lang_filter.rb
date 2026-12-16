@@ -147,7 +147,7 @@ module Goo
               values_string = values_literals.select{|x| literal?(x) && x.plain?}.map{|x| x.object}
               values_string = values_string.first unless list_attributes?(predicate)
               [language, values_string]
-            end.to_h.reject { |_key, value| value.empty? }
+            end.to_h.reject { |_key, value| value.nil? || value.empty? }
 
             model.send("#{predicate}=", values, on_load: true)
           end
